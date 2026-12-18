@@ -22,6 +22,114 @@ export const SPEEDS = Object.freeze({
   lift: 7,
 });
 
+// SD-02: Four distinct marine species with zones for reachable placement.
+// Each zone is an AABB {minX, maxX, minY, maxY, minZ, maxZ} within bounds.
+// The scan radius and species definitions support SD-03 scanning logic.
+export const SPECIES = Object.freeze({
+  fish: Object.freeze({
+    name: 'Fish School',
+    scanRadius: 8,
+    count: 14,
+  }),
+  dolphin: Object.freeze({
+    name: 'Dolphins',
+    scanRadius: 10,
+    count: 3,
+  }),
+  whale: Object.freeze({
+    name: 'Whale',
+    scanRadius: 15,
+    count: 1,
+  }),
+  shark: Object.freeze({
+    name: 'Sharks',
+    scanRadius: 10,
+    count: 2,
+  }),
+});
+
+// SD-02: Reachable placement zones — all within bounds, non-overlapping.
+export const SPECIES_ZONES = Object.freeze({
+  fish: Object.freeze({
+    minX: -40, maxX: -15,
+    minY: -18, maxY: -10,
+    minZ: -30, maxZ: -10,
+  }),
+  dolphin: Object.freeze({
+    minX: 10, maxX: 40,
+    minY: -20, maxY: -8,
+    minZ: -35, maxZ: -5,
+  }),
+  whale: Object.freeze({
+    minX: -20, maxX: 20,
+    minY: -25, maxY: -15,
+    minZ: 20, maxZ: 50,
+  }),
+  shark: Object.freeze({
+    minX: -50, maxX: -20,
+    minY: -22, maxY: -12,
+    minZ: 15, maxZ: 45,
+  }),
+});
+
+// SD-03: Scan state management (pure functional approach).
+// Scan state: {speciesId: {scanned: boolean, progress: number}}
+// progress is 0..1; when it reaches 1, scanned becomes true.
+// Returns new state; never mutates.
+
+export function createScanState(speciesIds) {
+  const state = {};
+  for (const id of speciesIds) {
+    state[id] = { scanned: false, progress: 0 };
+  }
+  return state;
+}
+
+// Advance scan progress for one species if sub is within radius.
+// dt is seconds; scanDuration is seconds needed at full proximity.
+// Returns {state, newlyScanned: boolean}.
+export function advanceScan(state, speciesId, proximity, dt, scanDuration) {
+  if (state[speciesId].scanned) {
+    // Already scanned; no-op.
+    return { state, newlyScanned: false };
+  }
+
+  // proximity: 0 = far, 1 = within scan radius.
+  // If proximity >= 1, we're in range and can accumulate progress.
+  if (proximity < 1) {
+    // Out of range; decay progress slowly (optional; keep simple: no decay).
+    return { state, newlyScanned: false };
+  }
+
+  const increment = dt / scanDuration;
+  const newProgress = Math.min(1, state[speciesId].progress + increment);
+  const newlyScanned = newProgress >= 1 && !state[speciesId].scanned;
+
+  const newState = {
+    ...state,
+    [speciesId]: {
+      scanned: newlyScanned || state[speciesId].scanned,
+      progress: newProgress,
+    },
+  };
+
+  return { state: newState, newlyScanned };
+}
+
+// Count how many species are fully scanned.
+export function scanProgressCount(scanState) {
+  let count = 0;
+  for (const id of Object.keys(scanState)) {
+    if (scanState[id].scanned) count++;
+  }
+  return count;
+}
+
+// Check if all species are scanned (mission complete).
+export function isMissionComplete(scanState) {
+  return scanProgressCount(scanState) === Object.keys(scanState).length;
+}
+
 const TWO_PI = Math.PI * 2;
 
 function clamp01(v) {

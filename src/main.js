@@ -4,6 +4,13 @@
 import * as THREE from 'three';
 import {
   BOUNDS,
+  SPEEDS,
+  SPECIES,
+  SPECIES_ZONES,
+  createScanState,
+  advanceScan,
+  scanProgressCount,
+  isMissionComplete,
   moveSubmarine,
   depthMeters,
 } from './logic.js';
@@ -242,6 +249,282 @@ function animateSchool(t) {
 }
 
 // ---------------------------------------------------------------------------
+// SD-02: Dolphins — streamlined bodies with curved dorsal fins, swimming in
+// synchronized arcs through the mid-depth zone.
+function buildDolphin(color) {
+  const dolphin = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.4, flatShading: true });
+
+  // Body: elongated capsule, nose along +z.
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.5, 2.2, 6, 10), mat);
+  body.rotation.x = Math.PI / 2;
+  dolphin.add(body);
+
+  // Snout: tapered cone at the front.
+  const snout = new THREE.Mesh(new THREE.ConeGeometry(0.25, 0.8, 6), mat);
+  snout.rotation.x = -Math.PI / 2;
+  snout.position.z = 1.8;
+  dolphin.add(snout);
+
+  // Dorsal fin: curved triangular shape on top.
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 4), mat);
+  dorsal.position.set(0, 0.7, -0.2);
+  dorsal.rotation.z = Math.PI * 0.15; // slight curve backward
+  dolphin.add(dorsal);
+
+  // Tail flukes: two horizontal cones.
+  const flukeL = new THREE.Mesh(new THREE.ConeGeometry(0.35, 0.7, 4), mat);
+  flukeL.rotation.x = Math.PI / 2;
+  flukeL.position.set(-0.3, 0, -1.6);
+  flukeL.rotation.z = -0.3;
+  dolphin.add(flukeL);
+
+  const flukeR = flukeL.clone();
+  flukeR.position.x = 0.3;
+  flukeR.rotation.z = 0.3;
+  dolphin.add(flukeR);
+
+  dolphin.userData.tail = [flukeL, flukeR];
+  return dolphin;
+}
+
+const dolphinCenter = new THREE.Vector3(25, -14, -20);
+const dolphins = [];
+for (let i = 0; i < SPECIES.dolphin.count; i++) {
+  const dolphin = buildDolphin(0x7fb3d5);
+  dolphin.userData.orbit = {
+    radius: 8 + i * 2,
+    speed: 0.5 + i * 0.05,
+    phase: (i * Math.PI * 2) / SPECIES.dolphin.count,
+    yOff: (i - 1) * 1.5,
+  };
+  dolphins.push(dolphin);
+  scene.add(dolphin);
+}
+
+function animateDolphins(t) {
+  for (const dolphin of dolphins) {
+    const o = dolphin.userData.orbit;
+    const a = o.phase + t * o.speed;
+    dolphin.position.set(
+      dolphinCenter.x + Math.cos(a) * o.radius,
+      dolphinCenter.y + o.yOff + Math.sin(t * 1.2 + o.phase) * 1.5,
+      dolphinCenter.z + Math.sin(a) * o.radius);
+    dolphin.rotation.y = -a + Math.PI / 2; // face tangent
+    // Tail wiggle: both flukes oscillate together.
+    const wiggle = Math.sin(t * 7 + o.phase) * 0.4;
+    dolphin.userData.tail[0].rotation.y = wiggle;
+    dolphin.userData.tail[1].rotation.y = -wiggle;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SD-02: Whale — large, slow-moving silhouette in the deep zone.
+function buildWhale(color) {
+  const whale = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.6, flatShading: true });
+
+  // Body: large capsule, nose along +z.
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(1.8, 6, 8, 14), mat);
+  body.rotation.x = Math.PI / 2;
+  whale.add(body);
+
+  // Jaw: slightly protruding lower section.
+  const jaw = new THREE.Mesh(new THREE.BoxGeometry(2.2, 0.8, 2.5), mat);
+  jaw.position.set(0, -0.6, 2.8);
+  whale.add(jaw);
+
+  // Dorsal fin: small ridge on top.
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.2, 4), mat);
+  dorsal.position.set(0, 1.9, -1.5);
+  whale.add(dorsal);
+
+  // Tail flukes: wide horizontal plates.
+  const fluke = new THREE.Mesh(new THREE.BoxGeometry(4, 0.3, 1.8), mat);
+  fluke.position.set(0, 0, -4.5);
+  whale.add(fluke);
+  whale.userData.tail = fluke;
+
+  // Pectoral fins: two side wings.
+  const finL = new THREE.Mesh(new THREE.BoxGeometry(2.5, 0.2, 1.2), mat);
+  finL.position.set(-2, -0.3, 0.5);
+  finL.rotation.z = -0.4;
+  whale.add(finL);
+
+  const finR = finL.clone();
+  finR.position.x = 2;
+  finR.rotation.z = 0.4;
+  whale.add(finR);
+
+  return whale;
+}
+
+const whaleCenter = new THREE.Vector3(0, -22, 35);
+const whale = buildWhale(0x5d6d7e);
+whale.userData.orbit = {
+  radius: 12,
+  speed: 0.15, // slow, majestic
+  phase: 0,
+  yOff: 0,
+};
+scene.add(whale);
+
+function animateWhale(t) {
+  const o = whale.userData.orbit;
+  const a = o.phase + t * o.speed;
+  whale.position.set(
+    whaleCenter.x + Math.cos(a) * o.radius,
+    whaleCenter.y + o.yOff + Math.sin(t * 0.3) * 2, // gentle vertical drift
+    whaleCenter.z + Math.sin(a) * o.radius);
+  whale.rotation.y = -a + Math.PI / 2;
+  // Tail sweeps slowly side to side.
+  whale.userData.tail.rotation.y = Math.sin(t * 2) * 0.3;
+}
+
+// ---------------------------------------------------------------------------
+// SD-02: Sharks — distinctive triangular dorsal fins and aggressive-looking
+// tails, patrolling the mid-depth zone in pairs.
+function buildShark(color) {
+  const shark = new THREE.Group();
+  const mat = new THREE.MeshStandardMaterial({ color, roughness: 0.5, flatShading: true });
+
+  // Body: torpedo-shaped capsule, nose along +z.
+  const body = new THREE.Mesh(new THREE.CapsuleGeometry(0.6, 2.8, 6, 12), mat);
+  body.rotation.x = Math.PI / 2;
+  shark.add(body);
+
+  // Dorsal fin: tall triangular ridge.
+  const dorsal = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.4, 4), mat);
+  dorsal.position.set(0, 0.9, -0.3);
+  shark.add(dorsal);
+
+  // Pectoral fins: two swept-back wings.
+  const finL = new THREE.Mesh(new THREE.ConeGeometry(0.35, 1.2, 4), mat);
+  finL.position.set(-0.8, -0.2, 0.3);
+  finL.rotation.z = -0.6;
+  finL.rotation.x = 0.3;
+  shark.add(finL);
+
+  const finR = finL.clone();
+  finR.position.x = 0.8;
+  finR.rotation.z = 0.6;
+  shark.add(finR);
+
+  // Tail: heterocercal (upper lobe longer), two cones.
+  const tailUpper = new THREE.Mesh(new THREE.ConeGeometry(0.4, 1.3, 4), mat);
+  tailUpper.rotation.x = -Math.PI / 2;
+  tailUpper.position.set(0, 0.3, -2.2);
+  tailUpper.rotation.z = 0.2;
+  shark.add(tailUpper);
+
+  const tailLower = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.8, 4), mat);
+  tailLower.rotation.x = -Math.PI / 2;
+  tailLower.position.set(0, -0.2, -2.0);
+  shark.add(tailLower);
+
+  shark.userData.tail = [tailUpper, tailLower];
+  return shark;
+}
+
+const sharkCenter = new THREE.Vector3(-35, -17, 30);
+const sharks = [];
+for (let i = 0; i < SPECIES.shark.count; i++) {
+  const shark = buildShark(0x85929e);
+  shark.userData.orbit = {
+    radius: 10 + i * 3,
+    speed: 0.4 + i * 0.08,
+    phase: i * Math.PI,
+    yOff: (i - 0.5) * 2,
+  };
+  sharks.push(shark);
+  scene.add(shark);
+}
+
+function animateSharks(t) {
+  for (const shark of sharks) {
+    const o = shark.userData.orbit;
+    const a = o.phase + t * o.speed;
+    shark.position.set(
+      sharkCenter.x + Math.cos(a) * o.radius,
+      sharkCenter.y + o.yOff + Math.sin(t * 0.9 + o.phase) * 1.2,
+      sharkCenter.z + Math.sin(a) * o.radius);
+    shark.rotation.y = -a + Math.PI / 2;
+    // Tail oscillates with a snappy motion.
+    const snap = Math.sin(t * 8 + o.phase) * 0.5;
+    shark.userData.tail[0].rotation.y = snap;
+    shark.userData.tail[1].rotation.y = -snap * 0.6;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// SD-03: Scan state and mission HUD.
+const speciesIds = Object.keys(SPECIES);
+let scanState = createScanState(speciesIds);
+const scanIndicator = document.getElementById('scan-indicator');
+const SCAN_DURATION = 1.0; // seconds to scan one species at full proximity
+
+function updateMissionHUD() {
+  const count = scanProgressCount(scanState);
+  hudMission.textContent = `Species scanned: ${count}/4`;
+  if (count === 4) {
+    hudMission.classList.add('scanned-all');
+  } else {
+    hudMission.classList.remove('scanned-all');
+  }
+}
+
+function checkProximityScans(dt) {
+  // For each species, compute distance from sub to species center; if within
+  // scanRadius, accumulate progress.
+  const subPos = new THREE.Vector3(state.x, state.y, state.z);
+  let nearestInRange = null;
+
+  for (const id of speciesIds) {
+    if (scanState[id].scanned) continue;
+
+    // Compute center of mass for this species (fish school, dolphin pod, etc.).
+    let center;
+    if (id === 'fish') {
+      center = schoolCenter;
+    } else if (id === 'dolphin') {
+      center = dolphinCenter;
+    } else if (id === 'whale') {
+      center = whale.position; // whale moves, so use live position
+    } else if (id === 'shark') {
+      center = sharkCenter;
+    }
+
+    const dist = subPos.distanceTo(center);
+    const radius = SPECIES[id].scanRadius;
+    const proximity = dist <= radius ? 1.0 : 0.0;
+
+    if (proximity > 0) {
+      nearestInRange = id;
+      const result = advanceScan(scanState, id, proximity, dt, SCAN_DURATION);
+      scanState = result.state;
+      if (result.newlyScanned) {
+        // Could flash the indicator or play a sound; for now, just update HUD.
+        updateMissionHUD();
+      }
+    }
+  }
+
+  // Show/hide scan indicator.
+  if (nearestInRange) {
+    const progress = scanState[nearestInRange].progress;
+    scanIndicator.textContent = `Scanning ${SPECIES[nearestInRange].name}... ${Math.floor(progress * 100)}%`;
+    scanIndicator.classList.remove('hidden');
+  } else {
+    scanIndicator.classList.add('hidden');
+  }
+
+  // Check mission complete.
+  if (isMissionComplete(scanState)) {
+    completeOverlay.classList.remove('hidden');
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Game state, HUD, restart
 const START = { x: 0, y: -10, z: 20, heading: Math.PI };
 let state = { ...START };
@@ -254,9 +537,15 @@ function restart() {
   state = { ...START };
   submarine.position.set(state.x, state.y, state.z);
   submarine.rotation.y = state.heading;
+  // SD-03: Reset scan state and HUD.
+  scanState = createScanState(speciesIds);
+  updateMissionHUD();
+  completeOverlay.classList.add('hidden');
+  scanIndicator.classList.add('hidden');
 }
 window.__sdRestart = restart; // exposed for smoke tests
 window.__sdState = () => ({ ...state }); // exposed for smoke tests
+window.__sdScanState = () => JSON.parse(JSON.stringify(scanState)); // exposed for tests
 
 restart();
 
@@ -287,7 +576,14 @@ renderer.setAnimationLoop(() => {
   submarine.rotation.y = state.heading;
   submarine.userData.propeller.rotation.z += dt * 8;
 
+  // SD-02: Animate all species.
   animateSchool(t);
+  animateDolphins(t);
+  animateWhale(t);
+  animateSharks(t);
+
+  // SD-03: Check proximity scans.
+  checkProximityScans(dt);
 
   // Third-person follow camera, smoothed.
   const fx = Math.sin(state.heading), fz = Math.cos(state.heading);
