@@ -87,18 +87,27 @@ export function createScanState(speciesIds) {
 
 // Advance scan progress for one species if sub is within radius.
 // dt is seconds; scanDuration is seconds needed at full proximity.
-// Returns {state, newlyScanned: boolean}.
+// proximity < 1 means out of range: incomplete progress is reset to zero
+// (R05 repair — interrupted scans must not bank progress across gaps).
+// Returns {state, newlyScanned: boolean}. Never mutates the input state.
 export function advanceScan(state, speciesId, proximity, dt, scanDuration) {
   if (state[speciesId].scanned) {
-    // Already scanned; no-op.
+    // Already scanned; completed scans are permanent and never re-credited.
     return { state, newlyScanned: false };
   }
 
   // proximity: 0 = far, 1 = within scan radius.
-  // If proximity >= 1, we're in range and can accumulate progress.
   if (proximity < 1) {
-    // Out of range; decay progress slowly (optional; keep simple: no decay).
-    return { state, newlyScanned: false };
+    // Out of range. If progress is already zero this is a no-op (same
+    // reference); otherwise reset the interrupted scan in a new object.
+    if (state[speciesId].progress === 0) {
+      return { state, newlyScanned: false };
+    }
+    const resetState = {
+      ...state,
+      [speciesId]: { scanned: false, progress: 0 },
+    };
+    return { state: resetState, newlyScanned: false };
   }
 
   const increment = dt / scanDuration;

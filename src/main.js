@@ -557,27 +557,31 @@ function updateNearestHint(subPos) {
 }
 
 function checkProximityScans(dt) {
-  // For each species, compute distance from sub to species center; if within
-  // scanRadius, accumulate progress.
+  // R05 repair: every unscanned species receives exactly ONE advanceScan
+  // tick per frame — proximity 1.0 in range, 0.0 out. Out-of-range ticks
+  // reset interrupted progress (leaving the radius mid-scan clears it
+  // instead of banking it), and scanned species are permanent no-ops
+  // inside advanceScan, so nothing is double-credited.
   const subPos = new THREE.Vector3(state.x, state.y, state.z);
   let nearestInRange = null;
 
   for (const id of speciesIds) {
-    if (scanState[id].scanned) continue;
-
     const center = speciesCenter(id);
     const dist = subPos.distanceTo(center);
     const radius = SPECIES[id].scanRadius;
     const proximity = dist <= radius ? 1.0 : 0.0;
 
-    if (proximity > 0) {
+    const result = advanceScan(scanState, id, proximity, dt, SCAN_DURATION);
+    scanState = result.state;
+    if (result.newlyScanned) {
+      // Could flash the indicator or play a sound; for now, just update HUD.
+      updateMissionHUD();
+    }
+
+    // Indicator names the last unscanned species in range this frame
+    // (same selection behavior as before the repair).
+    if (proximity > 0 && !scanState[id].scanned) {
       nearestInRange = id;
-      const result = advanceScan(scanState, id, proximity, dt, SCAN_DURATION);
-      scanState = result.state;
-      if (result.newlyScanned) {
-        // Could flash the indicator or play a sound; for now, just update HUD.
-        updateMissionHUD();
-      }
     }
   }
 
