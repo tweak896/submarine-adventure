@@ -14,6 +14,7 @@ import {
   moveSubmarine,
   depthMeters,
 } from './logic.js';
+import { createInputTracker, aggregateInputs } from './input.js';
 
 // ---------------------------------------------------------------------------
 // Diagnostics hooks (used for smoke-test evidence; harmless in normal play).
@@ -35,11 +36,28 @@ const rand = mulberry32(20261218);
 
 // ---------------------------------------------------------------------------
 // Renderer / scene / camera
+// SD-05: readable fallback when WebGL cannot initialize (older phones,
+// blocked GPU, headless without GPU flags). Cap DPR on coarse pointers so
+// high-density phone screens do not melt the frame budget.
 const container = document.getElementById('scene-container');
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.setSize(window.innerWidth, window.innerHeight);
-container.appendChild(renderer.domElement);
+const isCoarsePointer = window.matchMedia('(pointer: coarse)').matches;
+
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ antialias: true });
+} catch (err) {
+  renderer = null;
+}
+if (!renderer) {
+  // Show the fallback panel and stop before touching the rest of the scene.
+  document.getElementById('webgl-fallback').classList.remove('hidden');
+  document.getElementById('hud').classList.add('hidden');
+  window.__sdWebglFailed = true; // smoke-test hook
+} else {
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, isCoarsePointer ? 1.5 : 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  container.appendChild(renderer.domElement);
+}
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x0a3550);
@@ -158,8 +176,11 @@ const submarine = buildSubmarine();
 scene.add(submarine);
 
 // ---------------------------------------------------------------------------
-// Input (R03): keyboard -> normalized input vector for logic.moveSubmarine.
-const keys = new Set();
+// Input (R03 + SD-05): keyboard and touch both feed the pure input tracker
+// from src/input.js. Pointer events carry pointerIds and use setPointerCapture
+// so simultaneous multi-touch works and every release path (pointerup,
+// pointercancel, lostpointercapture, blur, tab hidden) resets cleanly.
+const inputTracker = createInputTracker();
 const KEYMAP = {
   KeyW: 'throttle-fwd', KeyS: 'throttle-rev',
   KeyA: 'turn-left', KeyD: 'turn-right',
@@ -167,42 +188,55 @@ const KEYMAP = {
 };
 
 function readInput() {
-  let throttle = 0, turn = 0, lift = 0;
-  const active = new Set([...keys, ...touchInputs]);
-  if (active.has('throttle-fwd')) throttle += 1;
-  if (active.has('throttle-rev')) throttle -= 1;
-  if (active.has('turn-left')) turn += 1;
-  if (active.has('turn-right')) turn -= 1;
-  if (active.has('lift-up')) lift += 1;
-  if (active.has('lift-down')) lift -= 1;
-  return { throttle, turn, lift };
+  return aggregateInputs(inputTracker.activeInputs());
 }
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyR') { restart(); return; }
   const mapped = KEYMAP[e.code];
-  if (mapped) { keys.add(mapped); e.preventDefault(); }
+  if (mapped) { inputTracker.pressKey(mapped); e.preventDefault(); }
 });
 window.addEventListener('keyup', (e) => {
   const mapped = KEYMAP[e.code];
-  if (mapped) keys.delete(mapped);
+  if (mapped) inputTracker.releaseKey(mapped);
 });
-window.addEventListener('blur', () => keys.clear());
+// SD-05: reliable full reset when the window loses focus or the tab hides.
+window.addEventListener('blur', () => inputTracker.clearAll());
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) inputTracker.clearAll();
+});
 
 // Touch controls (R08): shown only on coarse pointers.
-const touchInputs = new Set();
+const touchInputs = inputTracker; // alias kept for readability below
 const touchPanel = document.getElementById('touch-controls');
 if (window.matchMedia('(pointer: coarse)').matches) {
   touchPanel.classList.remove('hidden');
 }
 for (const btn of touchPanel.querySelectorAll('button[data-input]')) {
   const name = btn.dataset.input;
-  const press = (e) => { e.preventDefault(); touchInputs.add(name); };
-  const release = (e) => { e.preventDefault(); touchInputs.delete(name); };
+  const press = (e) => {
+    e.preventDefault();
+    // Capture the pointer so up/cancel always route back to this button,
+    // even if the finger slides off it mid-press.
+    try { btn.setPointerCapture(e.pointerId); } catch (_) { /* non-fatal */ }
+    touchInputs.pressPointer(e.pointerId, name);
+    btn.classList.add('pressed');
+  };
+  const release = (e) => {
+    e.preventDefault();
+    touchInputs.releasePointer(e.pointerId);
+    btn.classList.remove('pressed');
+  };
   btn.addEventListener('pointerdown', press);
   btn.addEventListener('pointerup', release);
   btn.addEventListener('pointercancel', release);
-  btn.addEventListener('pointerleave', release);
+  btn.addEventListener('lostpointercapture', (e) => {
+    // Safety net: capture can be lost (e.g. browser gesture) without an up.
+    touchInputs.releasePointer(e.pointerId);
+    btn.classList.remove('pressed');
+  });
+  // Suppress the browser context menu / long-press callout on the buttons.
+  btn.addEventListener('contextmenu', (e) => e.preventDefault());
 }
 
 // ---------------------------------------------------------------------------
@@ -461,7 +495,20 @@ function animateSharks(t) {
 const speciesIds = Object.keys(SPECIES);
 let scanState = createScanState(speciesIds);
 const scanIndicator = document.getElementById('scan-indicator');
+const hudSpeciesList = document.getElementById('hud-species');
+const hudNearest = document.getElementById('hud-nearest');
 const SCAN_DURATION = 1.0; // seconds to scan one species at full proximity
+
+// SD-05: species checklist in the HUD so new players can see all four
+// targets and their scan state at a glance.
+const checklistItems = new Map();
+for (const id of speciesIds) {
+  const li = document.createElement('li');
+  li.textContent = SPECIES[id].name;
+  li.classList.add('species-pending');
+  hudSpeciesList.appendChild(li);
+  checklistItems.set(id, li);
+}
 
 function updateMissionHUD() {
   const count = scanProgressCount(scanState);
@@ -470,6 +517,42 @@ function updateMissionHUD() {
     hudMission.classList.add('scanned-all');
   } else {
     hudMission.classList.remove('scanned-all');
+  }
+  for (const [id, li] of checklistItems) {
+    if (scanState[id].scanned) {
+      li.textContent = `\u2713 ${SPECIES[id].name}`;
+      li.classList.remove('species-pending');
+      li.classList.add('species-scanned');
+    } else {
+      li.textContent = SPECIES[id].name;
+      li.classList.add('species-pending');
+      li.classList.remove('species-scanned');
+    }
+  }
+}
+
+// SD-05: live center lookup shared by scanning and the nearest-target hint.
+function speciesCenter(id) {
+  if (id === 'fish') return schoolCenter;
+  if (id === 'dolphin') return dolphinCenter;
+  if (id === 'whale') return whale.position; // whale moves, so use live position
+  return sharkCenter;
+}
+
+// SD-05: point at the closest unscanned species so players can find targets.
+function updateNearestHint(subPos) {
+  let bestId = null;
+  let bestDist = Infinity;
+  for (const id of speciesIds) {
+    if (scanState[id].scanned) continue;
+    const d = subPos.distanceTo(speciesCenter(id));
+    if (d < bestDist) { bestDist = d; bestId = id; }
+  }
+  if (bestId === null) {
+    hudNearest.textContent = 'All species scanned!';
+  } else {
+    hudNearest.textContent =
+      `Nearest: ${SPECIES[bestId].name} — ${Math.round(bestDist)} m`;
   }
 }
 
@@ -482,18 +565,7 @@ function checkProximityScans(dt) {
   for (const id of speciesIds) {
     if (scanState[id].scanned) continue;
 
-    // Compute center of mass for this species (fish school, dolphin pod, etc.).
-    let center;
-    if (id === 'fish') {
-      center = schoolCenter;
-    } else if (id === 'dolphin') {
-      center = dolphinCenter;
-    } else if (id === 'whale') {
-      center = whale.position; // whale moves, so use live position
-    } else if (id === 'shark') {
-      center = sharkCenter;
-    }
-
+    const center = speciesCenter(id);
     const dist = subPos.distanceTo(center);
     const radius = SPECIES[id].scanRadius;
     const proximity = dist <= radius ? 1.0 : 0.0;
@@ -517,6 +589,9 @@ function checkProximityScans(dt) {
   } else {
     scanIndicator.classList.add('hidden');
   }
+
+  // SD-05: nearest-target hint for discoverability.
+  updateNearestHint(subPos);
 
   // Check mission complete.
   if (isMissionComplete(scanState)) {
@@ -542,17 +617,35 @@ function restart() {
   updateMissionHUD();
   completeOverlay.classList.add('hidden');
   scanIndicator.classList.add('hidden');
+  // SD-05: also drop any held inputs so restart is a clean slate on touch.
+  inputTracker.clearAll();
+  for (const btn of touchPanel.querySelectorAll('button.pressed')) {
+    btn.classList.remove('pressed');
+  }
 }
 window.__sdRestart = restart; // exposed for smoke tests
 window.__sdState = () => ({ ...state }); // exposed for smoke tests
 window.__sdScanState = () => JSON.parse(JSON.stringify(scanState)); // exposed for tests
+
+// SD-05: intro card — dismiss on button, tap anywhere on it, or any key.
+// It never blocks the render loop; the game is already running behind it.
+const introOverlay = document.getElementById('intro-overlay');
+function dismissIntro() {
+  introOverlay.classList.add('hidden');
+}
+document.getElementById('intro-start').addEventListener('click', dismissIntro);
+introOverlay.addEventListener('pointerdown', dismissIntro);
+window.addEventListener('keydown', dismissIntro, { once: false });
+
+// SD-05: touch/mouse-friendly restart on the completion overlay (R still works).
+document.getElementById('complete-restart').addEventListener('click', restart);
 
 restart();
 
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
+  if (renderer) renderer.setSize(window.innerWidth, window.innerHeight);
 });
 
 // ---------------------------------------------------------------------------
@@ -564,7 +657,9 @@ let elapsed = 0;
 const camTarget = new THREE.Vector3();
 let firstFrame = true;
 
-renderer.setAnimationLoop(() => {
+// SD-05: skip the render loop entirely when WebGL is unavailable; the
+// fallback panel is already shown and the rest of the page stays interactive.
+if (renderer) renderer.setAnimationLoop(() => {
   const nowMs = performance.now();
   const dt = Math.min((nowMs - prevMs) / 1000, 0.05);
   prevMs = nowMs;

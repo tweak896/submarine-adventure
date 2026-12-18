@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Sub-Dive-01 — Submarine Adventure</title>
   <link rel="stylesheet" href="./css/style.css">
   <script type="importmap">
@@ -12,9 +12,18 @@
 <body>
   <div id="scene-container"></div>
 
+  <div id="webgl-fallback" class="hidden" role="alert">
+    <h1>WebGL unavailable</h1>
+    <p>Submarine Adventure needs WebGL to render its 3D underwater scene.</p>
+    <p>Try a recent version of Chrome, Edge, Firefox or Safari, and make sure
+       hardware acceleration is enabled in your browser settings.</p>
+  </div>
+
   <div id="hud">
     <div id="hud-depth">Depth: --.- m</div>
     <div id="hud-mission">Species scanned: 0/4</div>
+    <ul id="hud-species" aria-label="Species checklist"></ul>
+    <div id="hud-nearest"></div>
     <div id="hud-controls">
       W/S throttle &nbsp; A/D turn &nbsp; Q/E ascend/descend &nbsp; R restart
     </div>
@@ -22,11 +31,29 @@
 
   <div id="scan-indicator" class="hidden"></div>
 
+  <div id="intro-overlay">
+    <div id="intro-box">
+      <h1>Submarine Adventure</h1>
+      <p>Scan all <strong>four species</strong> to complete the research mission.</p>
+      <p class="intro-goal">Use the <strong>nearest target</strong> readout in the HUD to find them.</p>
+      <p class="intro-controls-desktop">
+        Desktop: <strong>W/S</strong> throttle, <strong>A/D</strong> turn,
+        <strong>Q/E</strong> ascend/descend, <strong>R</strong> restart.
+      </p>
+      <p class="intro-controls-touch">
+        Touch: use the on-screen buttons. Hold a button to move;
+        several can be held at once.
+      </p>
+      <button id="intro-start" type="button">Start diving</button>
+    </div>
+  </div>
+
   <div id="complete-overlay" class="hidden">
     <div id="complete-box">
       <h1>Mission complete</h1>
       <p>All four species scanned. Research mission accomplished.</p>
-      <p>Press <strong>R</strong> to restart.</p>
+      <button id="complete-restart" type="button">Restart mission</button>
+      <p class="complete-hint">or press <strong>R</strong></p>
     </div>
   </div>
 

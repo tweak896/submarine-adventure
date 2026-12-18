@@ -1,4 +1,4 @@
-/* SUB-DIVE-01 HUD and layout */
+/* SUB-DIVE-01 HUD and layout (SD-05: safe-area insets, portrait/landscape fit) */
 html, body {
   margin: 0;
   padding: 0;
@@ -18,8 +18,8 @@ html, body {
 
 #hud {
   position: fixed;
-  top: 12px;
-  left: 12px;
+  top: calc(12px + env(safe-area-inset-top, 0px));
+  left: calc(12px + env(safe-area-inset-left, 0px));
   padding: 10px 14px;
   background: rgba(2, 24, 38, 0.72);
   border: 1px solid rgba(120, 200, 255, 0.35);
@@ -28,11 +28,32 @@ html, body {
   line-height: 1.55;
   pointer-events: none;
   user-select: none;
+  max-width: min(46vw, 300px);
 }
 
 #hud-depth { font-weight: 600; }
 
 #hud-mission.scanned-all { color: #7dffa5; }
+
+/* SD-05: four-species checklist so targets are easy to find and track. */
+#hud-species {
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+}
+
+#hud-species li { padding: 1px 0; }
+
+#hud-species .species-pending { color: #9fc9de; }
+#hud-species .species-pending::before { content: "\25CB  "; } /* ○ */
+#hud-species .species-scanned { color: #7dffa5; }
+
+#hud-nearest {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #ffd166;
+}
 
 #hud-controls {
   margin-top: 6px;
@@ -42,7 +63,7 @@ html, body {
 
 #scan-indicator {
   position: fixed;
-  bottom: 88px;
+  bottom: calc(88px + env(safe-area-inset-bottom, 0px));
   left: 50%;
   transform: translateX(-50%);
   padding: 6px 16px;
@@ -51,9 +72,74 @@ html, body {
   border-radius: 999px;
   font-size: 14px;
   pointer-events: none;
+  white-space: nowrap;
 }
 
 .hidden { display: none !important; }
+
+/* SD-05: readable WebGL-unavailable fallback. */
+#webgl-fallback {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: calc(24px + env(safe-area-inset-top, 0px)) 24px 24px;
+  background: #04263a;
+  z-index: 40;
+}
+
+#webgl-fallback h1 { color: #ff8c42; margin: 0 0 12px; }
+#webgl-fallback p { max-width: 46ch; line-height: 1.6; }
+
+/* SD-05: intro card — shown on load, dismissed by button/tap/key.
+   Semi-transparent and non-modal for the render loop (game runs behind it). */
+#intro-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(1, 14, 24, 0.45);
+  z-index: 30;
+  padding: calc(16px + env(safe-area-inset-top, 0px)) 16px
+           calc(16px + env(safe-area-inset-bottom, 0px));
+}
+
+#intro-box {
+  padding: 20px 26px;
+  text-align: center;
+  background: rgba(4, 38, 58, 0.94);
+  border: 1px solid rgba(120, 200, 255, 0.5);
+  border-radius: 12px;
+  max-width: min(92vw, 460px);
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+#intro-box h1 { margin: 0 0 10px; color: #9fd8ff; font-size: 22px; }
+#intro-box p { margin: 6px 0; font-size: 14px; line-height: 1.5; }
+#intro-box .intro-goal { color: #ffd166; }
+#intro-box .intro-controls-touch { display: none; }
+
+@media (pointer: coarse) {
+  #intro-box .intro-controls-desktop { display: none; }
+  #intro-box .intro-controls-touch { display: block; }
+}
+
+#intro-start {
+  margin-top: 12px;
+  padding: 10px 26px;
+  font-size: 16px;
+  color: #04263a;
+  background: #7dffa5;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
 
 #complete-overlay {
   position: fixed;
@@ -62,6 +148,8 @@ html, body {
   align-items: center;
   justify-content: center;
   background: rgba(1, 14, 24, 0.55);
+  z-index: 35;
+  padding: 16px;
 }
 
 #complete-box {
@@ -70,17 +158,37 @@ html, body {
   background: rgba(4, 38, 58, 0.92);
   border: 1px solid rgba(125, 255, 165, 0.6);
   border-radius: 12px;
+  max-width: min(92vw, 460px);
 }
 
 #complete-box h1 { margin: 0 0 10px; color: #7dffa5; }
 #complete-box p { margin: 6px 0; }
 
+/* SD-05: tap-friendly restart on the completion overlay. */
+#complete-restart {
+  margin-top: 12px;
+  padding: 10px 26px;
+  font-size: 16px;
+  color: #04263a;
+  background: #7dffa5;
+  border: none;
+  border-radius: 8px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+#complete-box .complete-hint {
+  font-size: 12px;
+  color: #9fc9de;
+}
+
 #touch-controls {
   position: fixed;
-  inset: auto 0 12px 0;
+  inset: auto 0 calc(12px + env(safe-area-inset-bottom, 0px)) 0;
   display: flex;
   justify-content: space-between;
-  padding: 0 16px;
+  padding: 0 calc(16px + env(safe-area-inset-right, 0px)) 0
+           calc(16px + env(safe-area-inset-left, 0px));
   pointer-events: none;
 }
 
@@ -95,19 +203,49 @@ html, body {
 .touch-row { display: flex; gap: 6px; }
 
 #touch-controls button {
-  width: 56px;
-  height: 48px;
+  width: 64px;
+  height: 52px;
   font-size: 16px;
   color: #dff3ff;
   background: rgba(2, 24, 38, 0.7);
   border: 1px solid rgba(120, 200, 255, 0.4);
   border-radius: 8px;
   touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-tap-highlight-color: transparent;
 }
 
-#touch-controls button:active { background: rgba(40, 110, 150, 0.8); }
+#touch-controls button:active,
+#touch-controls button.pressed {
+  background: rgba(40, 110, 150, 0.85);
+  border-color: rgba(125, 255, 165, 0.7);
+}
+
+/* SD-05: landscape phones — keep HUD compact and controls low-profile. */
+@media (orientation: landscape) and (max-height: 500px) {
+  #hud {
+    font-size: 12px;
+    line-height: 1.4;
+    padding: 6px 10px;
+  }
+  #hud-species { font-size: 11px; }
+  #hud-controls { display: none; }
+  #touch-controls button { width: 56px; height: 44px; }
+  #scan-indicator { bottom: calc(64px + env(safe-area-inset-bottom, 0px)); }
+}
+
+/* SD-05: portrait phones — full-width-friendly HUD, bigger touch targets. */
+@media (orientation: portrait) and (max-width: 700px) {
+  #hud {
+    font-size: 13px;
+    max-width: calc(100vw - 24px - env(safe-area-inset-left, 0px)
+                       - env(safe-area-inset-right, 0px));
+  }
+  #hud-controls { display: none; }
+  #touch-controls button { width: 72px; height: 56px; }
+}
 
 @media (max-width: 700px) {
   #hud { font-size: 12px; }
-  #hud-controls { display: none; }
 }
