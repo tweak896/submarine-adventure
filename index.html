@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sub-Dive-01 — Submarine Adventure</title>
+  <link rel="stylesheet" href="./css/style.css">
+  <script type="importmap">
+    { "imports": { "three": "./vendor/three/three.module.js" } }
+  </script>
+</head>
+<body>
+  <div id="scene-container"></div>
+
+  <div id="hud">
+    <div id="hud-depth">Depth: --.- m</div>
+    <div id="hud-mission">Species scanned: 0/4</div>
+    <div id="hud-controls">
+      W/S throttle &nbsp; A/D turn &nbsp; Q/E ascend/descend &nbsp; R restart
+    </div>
+  </div>
+
+  <div id="scan-indicator" class="hidden"></div>
+
+  <div id="complete-overlay" class="hidden">
+    <div id="complete-box">
+      <h1>Mission complete</h1>
+      <p>All four species scanned. Research mission accomplished.</p>
+      <p>Press <strong>R</strong> to restart.</p>
+    </div>
+  </div>
+
+  <div id="touch-controls" class="hidden">
+    <div class="touch-cluster" id="touch-move">
+      <button data-input="throttle-fwd" aria-label="Forward">&#9650;</button>
+      <div class="touch-row">
+        <button data-input="turn-left" aria-label="Turn left">&#9664;</button>
+        <button data-input="throttle-rev" aria-label="Reverse">&#9660;</button>
+        <button data-input="turn-right" aria-label="Turn right">&#9654;</button>
+      </div>
+    </div>
+    <div class="touch-cluster" id="touch-lift">
+      <button data-input="lift-up" aria-label="Ascend">Ascend</button>
+      <button data-input="lift-down" aria-label="Descend">Descend</button>
+    </div>
+  </div>
+
+  <script type="module" src="./src/main.js"></script>
+</body>
+</html>

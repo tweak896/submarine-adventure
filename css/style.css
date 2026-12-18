@@ -1,0 +1,113 @@
+/* SUB-DIVE-01 HUD and layout */
+html, body {
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
+  background: #04263a;
+  font-family: "Segoe UI", system-ui, sans-serif;
+  color: #dff3ff;
+}
+
+#scene-container, #scene-container canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  display: block;
+}
+
+#hud {
+  position: fixed;
+  top: 12px;
+  left: 12px;
+  padding: 10px 14px;
+  background: rgba(2, 24, 38, 0.72);
+  border: 1px solid rgba(120, 200, 255, 0.35);
+  border-radius: 8px;
+  font-size: 14px;
+  line-height: 1.55;
+  pointer-events: none;
+  user-select: none;
+}
+
+#hud-depth { font-weight: 600; }
+
+#hud-mission.scanned-all { color: #7dffa5; }
+
+#hud-controls {
+  margin-top: 6px;
+  font-size: 12px;
+  color: #9fc9de;
+}
+
+#scan-indicator {
+  position: fixed;
+  bottom: 88px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 6px 16px;
+  background: rgba(2, 24, 38, 0.8);
+  border: 1px solid rgba(125, 255, 165, 0.5);
+  border-radius: 999px;
+  font-size: 14px;
+  pointer-events: none;
+}
+
+.hidden { display: none !important; }
+
+#complete-overlay {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(1, 14, 24, 0.55);
+}
+
+#complete-box {
+  padding: 28px 40px;
+  text-align: center;
+  background: rgba(4, 38, 58, 0.92);
+  border: 1px solid rgba(125, 255, 165, 0.6);
+  border-radius: 12px;
+}
+
+#complete-box h1 { margin: 0 0 10px; color: #7dffa5; }
+#complete-box p { margin: 6px 0; }
+
+#touch-controls {
+  position: fixed;
+  inset: auto 0 12px 0;
+  display: flex;
+  justify-content: space-between;
+  padding: 0 16px;
+  pointer-events: none;
+}
+
+.touch-cluster {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: center;
+  pointer-events: auto;
+}
+
+.touch-row { display: flex; gap: 6px; }
+
+#touch-controls button {
+  width: 56px;
+  height: 48px;
+  font-size: 16px;
+  color: #dff3ff;
+  background: rgba(2, 24, 38, 0.7);
+  border: 1px solid rgba(120, 200, 255, 0.4);
+  border-radius: 8px;
+  touch-action: none;
+}
+
+#touch-controls button:active { background: rgba(40, 110, 150, 0.8); }
+
+@media (max-width: 700px) {
+  #hud { font-size: 12px; }
+  #hud-controls { display: none; }
+}
